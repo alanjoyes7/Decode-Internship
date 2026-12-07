@@ -13,7 +13,7 @@ const studentSchema = new mongoose.Schema(
       required: [true, "Please provide a department"],
       trim: true,
       enum: {
-        values: ["CSE", "ME", "ECE", "AI", "EEE", "Civil"],
+        values: ["CSE", "ME", "ECE", "AI", "EEE", "CIVIL", "Civil"],
         message: "Please provide a valid department",
       },
     },

@@ -32,14 +32,28 @@ const API_BASE =
     ? "http://localhost:5000"
     : "https://decode-internship.onrender.com";
 
+function escapeHtml(value) {
+  const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value).replace(/[&<>"']/g, character => entities[character]);
+}
+
+async function requestStudents(path = "", options) {
+  const response = await fetch(`${API_BASE}/students${path}`, options);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || `Request failed (HTTP ${response.status})`);
+  }
+  return response.json();
+}
+
 /* =========================
    LOAD STUDENTS FROM API
 ========================= */
 
 async function loadStudents() {
   try {
-    const response = await fetch(`${API_BASE}/students`);
-    students = await response.json();
+    const records = await requestStudents();
+    students = records.map(student => ({ ...student, id: student.id ?? student._id }));
 
     updateDepartmentFilter();
     render();
@@ -102,9 +116,9 @@ function updateStats() {
       .forEach((student) => {
         recentStudents.innerHTML += `
           <div class="recent-item">
-            <strong>${student.name}</strong><br>
-            ${student.department}
-            • CGPA ${student.cgpa}
+            <strong>${escapeHtml(student.name)}</strong><br>
+            ${escapeHtml(student.department)}
+            • CGPA ${escapeHtml(student.cgpa)}
           </div>
         `;
       });
@@ -148,9 +162,9 @@ function updateStats() {
     const topStudent = [...students].sort((a, b) => b.cgpa - a.cgpa)[0];
 
     document.getElementById("topPerformer").innerHTML = `
-    <strong>${topStudent.name}</strong><br>
-    ${topStudent.department}<br>
-    CGPA: ${topStudent.cgpa}
+    <strong>${escapeHtml(topStudent.name)}</strong><br>
+    ${escapeHtml(topStudent.department)}<br>
+    CGPA: ${escapeHtml(topStudent.cgpa)}
   `;
   }
   const ranges = [0, 0, 0, 0, 0];
@@ -185,7 +199,7 @@ function updateStats() {
       },
     });
   }
-  const deptStats = {};
+  const deptStats = Object.create(null);
 
   students.forEach((student) => {
     if (!deptStats[student.department]) {
@@ -212,13 +226,13 @@ function updateStats() {
   }
 
   document.getElementById("bestDepartment").innerHTML = `
-  <strong>${bestDept}</strong><br>
+  <strong>${escapeHtml(bestDept)}</strong><br>
   Avg CGPA: ${bestAvg.toFixed(2)}
 `;
   const top3 = [...students].sort((a, b) => b.cgpa - a.cgpa).slice(0, 3);
 
   document.getElementById("topStudents").innerHTML = top3
-    .map((s, index) => `${index + 1}. ${s.name}<br>CGPA: ${s.cgpa}<br><br>`)
+    .map((s, index) => `${index + 1}. ${escapeHtml(s.name)}<br>CGPA: ${escapeHtml(s.cgpa)}<br><br>`)
     .join("");
   const lowStudents = students.filter((s) => Number(s.cgpa) < 6);
 
@@ -226,7 +240,7 @@ function updateStats() {
     document.getElementById("lowCgpaStudents").innerHTML = "None 🎉";
   } else {
     document.getElementById("lowCgpaStudents").innerHTML = lowStudents
-      .map((s) => `${s.name}<br>CGPA: ${s.cgpa}<br><br>`)
+      .map((s) => `${escapeHtml(s.name)}<br>CGPA: ${escapeHtml(s.cgpa)}<br><br>`)
       .join("");
   }
   const departmentStats = document.getElementById("departmentStats");
@@ -238,7 +252,7 @@ function updateStats() {
 
     departmentStats.innerHTML += `
     <div class="dept-item">
-      <strong>${dept}</strong><br>
+      <strong>${escapeHtml(dept)}</strong><br>
       Students: ${deptStats[dept].count}<br>
       Avg CGPA: ${avg.toFixed(2)}
       <hr>
@@ -310,17 +324,20 @@ function render(list = students) {
   }
 
   list.forEach((student) => {
-    studentsEl.innerHTML += `
+    studentsEl.insertAdjacentHTML("beforeend", `
       <div class="student-card">
-        <h3>${student.name}</h3>
-        <p><strong>Department:</strong> ${student.department}</p>
-        <p><strong>CGPA:</strong> ${student.cgpa}</p>
+        <h3>${escapeHtml(student.name)}</h3>
+        <p><strong>Department:</strong> ${escapeHtml(student.department)}</p>
+        <p><strong>CGPA:</strong> ${escapeHtml(student.cgpa)}</p>
         <div class="card-buttons">
-          <button class="btn-edit" onclick="editStudentById(${student.id})">Edit</button>
-          <button class="btn-delete" onclick="deleteStudent(${student.id})">Delete</button>
+          <button class="btn-edit">Edit</button>
+          <button class="btn-delete">Delete</button>
         </div>
       </div>
-    `;
+    `);
+    const card = studentsEl.lastElementChild;
+    card.querySelector(".btn-edit").addEventListener("click", () => editStudentById(student.id));
+    card.querySelector(".btn-delete").addEventListener("click", () => deleteStudent(student.id));
   });
 
   updateStats();
@@ -334,14 +351,14 @@ async function deleteStudent(id) {
   if (!confirm("Delete this student?")) return;
 
   try {
-    await fetch(`${API_BASE}/students/${id}`, {
+    await requestStudents(`/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
 
     await loadStudents();
   } catch (error) {
     console.error("Delete failed:", error);
-    alert("Failed to delete student");
+    alert(error.message);
   }
 }
 
@@ -439,7 +456,7 @@ document.getElementById("saveStudent").addEventListener("click", async () => {
     if (editingIndex !== null) {
       const student = students[editingIndex];
 
-      await fetch(`${API_BASE}/students/${student.id}`, {
+      await requestStudents(`/${encodeURIComponent(student.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, department, cgpa }),
@@ -447,7 +464,7 @@ document.getElementById("saveStudent").addEventListener("click", async () => {
 
       editingIndex = null;
     } else {
-      await fetch(`${API_BASE}/students`, {
+      await requestStudents("", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, department, cgpa }),
@@ -463,7 +480,7 @@ document.getElementById("saveStudent").addEventListener("click", async () => {
     await loadStudents();
   } catch (error) {
     console.error(error);
-    alert("Failed to save student");
+    alert(error.message);
   }
 });
 

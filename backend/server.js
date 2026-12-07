@@ -1,14 +1,20 @@
 const express = require("express");
 const cors = require("cors");
 const fs = require("fs");
+const path = require("path");
 
 const app = express();
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
 
-const FILE = "students.json";
+function validCgpa(value) {
+  return (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
+    Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 10;
+}
+
+const FILE = process.env.STUDENTS_FILE || path.join(__dirname, "students.json");
 
 /* =========================
    FILE HELPERS
@@ -46,7 +52,7 @@ app.post("/students", (req, res) => {
     return res.status(400).json({ message: "All fields are required" });
   }
 
-  if (cgpa < 0 || cgpa > 10) {
+  if (!validCgpa(cgpa)) {
     return res.status(400).json({ message: "CGPA must be between 0 and 10" });
   }
 
@@ -54,7 +60,7 @@ app.post("/students", (req, res) => {
     id: Date.now(),
     name,
     department,
-    cgpa: parseFloat(cgpa),
+    cgpa: Number(cgpa),
   };
 
   students.push(student);
@@ -76,11 +82,13 @@ app.put("/students/:id", (req, res) => {
   }
 
   const { cgpa } = req.body;
-  if (cgpa !== undefined && (cgpa < 0 || cgpa > 10)) {
+  if (cgpa !== undefined && !validCgpa(cgpa)) {
     return res.status(400).json({ message: "CGPA must be between 0 and 10" });
   }
 
-  students[index] = { ...students[index], ...req.body };
+  const current = students[index];
+  const { name = current.name, department = current.department } = req.body;
+  students[index] = { id: current.id, name, department, cgpa: cgpa === undefined ? current.cgpa : Number(cgpa) };
   saveStudents(students);
   res.json(students[index]);
 });
