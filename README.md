@@ -2,7 +2,9 @@
 
 A student-record dashboard with searchable cards, department filters, and Chart.js reports. Create or edit a record, then see the department averages and CGPA distribution update from the same dataset.
 
-[Existing Vercel frontend](https://decode-internship.vercel.app/)
+[Try the browser-local student dashboard](https://alanjoyes-student-dashboard.onrender.com/)
+
+The hosted demo includes fictional records, browser-local create/edit/delete, reports, and CSV/JSON downloads. Add `?demo=1` to the local frontend URL to use the fixture without starting a backend.
 
 ## Run locally
 

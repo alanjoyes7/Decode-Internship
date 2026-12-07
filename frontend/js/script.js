@@ -25,12 +25,48 @@ let cgpaChart;
 /* =========================
    API BASE
 ========================= */
-const API_BASE =
-  location.hostname === "localhost" ||
-  location.hostname === "127.0.0.1" ||
-  location.protocol === "file:"
-    ? "http://localhost:5000"
-    : "https://decode-internship.onrender.com";
+const local = ["localhost", "127.0.0.1"].includes(location.hostname) || location.protocol === "file:";
+const configuredApi = document.querySelector('meta[name="student-api"]')?.content;
+const API_BASE = new URLSearchParams(location.search).has("demo")
+  ? ""
+  : configuredApi || (local ? "http://localhost:5000" :
+    location.hostname === "decode-internship.vercel.app" ? "https://decode-internship.onrender.com" : "");
+const sampleKey = "decode-student-dashboard-v1";
+const sampleStudents = [
+  { id: "demo-1", name: "Asha M.", department: "CSE", cgpa: 9.2 },
+  { id: "demo-2", name: "Nikhil V.", department: "ECE", cgpa: 7.8 },
+  { id: "demo-3", name: "Leena R.", department: "ME", cgpa: 8.4 },
+  { id: "demo-4", name: "Aman T.", department: "CSE", cgpa: 7.4 },
+];
+let sample = structuredClone(sampleStudents);
+if (!API_BASE) {
+  document.querySelector("#sample-banner").hidden = false;
+  try {
+    const stored = JSON.parse(localStorage.getItem(sampleKey));
+    if (Array.isArray(stored)) sample = stored;
+  } catch {
+    // The dashboard is usable for this session when storage is unavailable.
+  }
+}
+
+function storeSample() {
+  try { localStorage.setItem(sampleKey, JSON.stringify(sample)); } catch {}
+}
+
+function requestSample(path, options) {
+  const method = options?.method ?? "GET";
+  if (method === "GET") return structuredClone(sample);
+  const id = decodeURIComponent(path.slice(1));
+  if (method === "DELETE") {
+    sample = sample.filter(student => student.id !== id);
+  } else {
+    const next = JSON.parse(options.body);
+    if (method === "POST") sample.push({ ...next, id: crypto.randomUUID() });
+    else sample = sample.map(student => student.id === id ? { ...student, ...next } : student);
+  }
+  storeSample();
+  return true;
+}
 
 function escapeHtml(value) {
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -38,6 +74,7 @@ function escapeHtml(value) {
 }
 
 async function requestStudents(path = "", options) {
+  if (!API_BASE) return requestSample(path, options);
   const response = await fetch(`${API_BASE}/students${path}`, options);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -181,7 +218,7 @@ function updateStats() {
 
   const chartCanvas = document.getElementById("cgpaChart");
 
-  if (chartCanvas) {
+  if (chartCanvas && typeof Chart !== "undefined") {
     const ctx = chartCanvas.getContext("2d");
 
     if (cgpaChart) cgpaChart.destroy();
@@ -269,7 +306,7 @@ function updateStats() {
 
 function drawDepartmentChart() {
   const canvas = document.getElementById("departmentChart");
-  if (!canvas) return;
+  if (!canvas || typeof Chart === "undefined") return;
 
   const departments = {};
   students.forEach((student) => {
@@ -554,3 +591,33 @@ window.onload = async () => {
   const homeMenuItem = document.querySelectorAll(".sidebar li")[0];
   openTab("home", homeMenuItem);
 };
+
+function downloadReport(filename, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportCSV() {
+  const cell = value => {
+    const text = String(value ?? "");
+    const safe = /^\s*[=+@-]/.test(text) || /^[\t\r\n]/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const rows = students.map(({ name, department, cgpa }) => [name, department, cgpa].map(cell).join(","));
+  downloadReport("students.csv", ["name,department,cgpa", ...rows].join("\r\n"), "text/csv;charset=utf-8");
+}
+
+function exportJSON() {
+  downloadReport("students.json", JSON.stringify(students, null, 2), "application/json");
+}
+
+document.querySelector("#reset-sample").addEventListener("click", () => {
+  if (API_BASE || !confirm("Restore the fictional demo records?")) return;
+  sample = structuredClone(sampleStudents);
+  storeSample();
+  loadStudents();
+});
