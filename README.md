@@ -34,3 +34,5 @@ For MongoDB, copy `backend/.env.example` to `backend/.env`, configure `MONGODB_U
 | `DELETE /students/:id` | Delete a student |
 
 The API has no authentication. Run locally or use fictional records for demos.
+
+The hosted demo links to optional accounts. See the [portfolio account setup](https://github.com/alanjoyes7/alanjoyes7#optional-portfolio-accounts) to activate email/password authentication with Firebase Spark. The public demo remains available and does not share or sync its sample data with the account page.
